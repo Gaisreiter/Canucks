@@ -53,7 +53,8 @@ main{max-width:920px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:20px;
   <h2>Export</h2>
   <div class="bar"><button id="kopie">Spielbericht kopieren</button><button id="weg">Spiel löschen</button></div>
   <textarea id="text" hidden rows="8" style="width:100%" aria-label="Spielbericht"></textarea>
-  <div class="bar" style="margin-top:8px"><button id="sichern">Spiel als Datei sichern</button><button id="laden">Spiel aus Datei laden</button></div>
+  <div class="bar" style="margin-top:8px"><button id="bild">Spielbericht als Bild speichern</button></div>
+  <div class="bar" style="margin-top:8px"><button id="sichern">Sicherung für die App speichern</button><button id="laden">Sicherung laden</button></div>
   <input type="file" id="datei" accept=".json,application/json" hidden>
   <small id="status" role="status">Gespeichert auf diesem Gerät.</small>
 </section>
@@ -170,6 +171,28 @@ $('datei').onchange=async()=>{
     store.games[r.id]={id:r.id,datum:String(r.datum||''),gegner:String(r.gegner||''),shots,updated:Date.now()};
     store.cur=r.id;save();render();$('status').textContent='Spiel geladen.';
   }catch(e){$('status').textContent='Diese Datei ist kein gespeichertes Spiel.'}
+};
+$('bild').onclick=async()=>{
+  const g=G(),w=count(g,'w'),o=count(g,'g'),tore=w.filter(s=>s.tor);
+  const farbe={ice:'#fbfdff',mute:'#566b7c',us:'#0b62c4',them:'#c8261d',goal:'#ffc21a',ink:'#0f2233'};
+  const alt=per,marks=g.shots.map(s=>{per=s.p;return mark(s)}).join('');per=alt;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="620" height="1300" viewBox="-0.5 -2.5 31 65" font-family="sans-serif">${field()}${marks}</svg>`.replace(/var\(--(\w+)\)/g,(m,k)=>farbe[k]);
+  const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
+  const c=document.createElement('canvas');c.width=1000;c.height=1800+tore.length*44;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.textAlign='center';
+  const t=(s,y,size,col,fett)=>{x.font=(fett?'bold ':'')+size+'px sans-serif';x.fillStyle=col||farbe.ink;x.fillText(s,500,y,940)};
+  t('VS Canucks gegen '+(g.gegner||'Gegner'),70,48,null,true);t(g.datum,115,30,farbe.mute);
+  t(goals(w)+' : '+goals(o),230,110,null,true);
+  t('Schüsse '+w.length+' : '+o.length,290,36);
+  t(P.map(p=>(p==='V'?'Verl.':p+'. Drittel')+'  '+count(g,'w',p).length+':'+count(g,'g',p).length).join('     '),340,28,farbe.mute);
+  t('◯ Canucks     ✕ Gegner     gelb = Tor',395,28,farbe.mute);
+  x.drawImage(img,190,420,620,1300);
+  t(tore.length?'Tore VS Canucks':'Keine Tore der Canucks',1765,34,null,true);
+  tore.forEach((s,i)=>t((s.p==='V'?'Verlängerung':s.p+'. Drittel')+': Spieler '+(s.nr||'?')+', '+(s.reihe||'?')+'. Reihe',1810+i*44,30));
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const name='Spielbericht '+g.datum+'.png',file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 };
 pick();render();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('status').textContent='Bereit für offline. Gespeichert auf diesem Gerät.');
