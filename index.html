@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VS Canucks Schusszähler</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#0b62c4">
+<style>
+:root{color-scheme:light;--bg:#e9f0f4;--card:#fff;--ink:#0f2233;--mute:#566b7c;--line:#c5d4de;--ice:#fbfdff;--us:#0b62c4;--them:#c8261d;--goal:#ffc21a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0b141c;--card:#13212d;--ink:#eaf2f8;--mute:#96abbc;--line:#2b4254;--ice:#182a38;--us:#5aa9ff;--them:#ff6f66;--goal:#ffc21a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b141c;--card:#13212d;--ink:#eaf2f8;--mute:#96abbc;--line:#2b4254;--ice:#182a38;--us:#5aa9ff;--them:#ff6f66;--goal:#ffc21a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:44px}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--goal);outline-offset:2px}
+h2{font:800 20px 'Barlow Condensed',sans-serif;text-transform:uppercase;margin:18px 0 6px}
+</style>
+</head>
+<body>
+<style>
+main{max-width:920px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+
+.bar{display:flex;gap:8px;flex-wrap:wrap}.bar>*{flex:1}
+#spiel{min-width:0}#gegner{width:100%}
+.score{display:grid;grid-template-columns:1fr auto 1fr;text-align:center;align-items:center;margin:10px 0;background:var(--card);border-radius:12px;padding:8px}
+.score b{font:800 46px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.us{color:var(--us)}.them{color:var(--them)}small{color:var(--mute);display:block}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#tWir[aria-pressed="true"]{background:var(--us);border-color:var(--us)}#tGeg[aria-pressed="true"]{background:var(--them);border-color:var(--them)}
+#rink{display:block;height:min(68vh,660px);max-width:100%;margin:8px auto;touch-action:manipulation;cursor:crosshair}
+#torBtn{background:var(--goal);color:#201800;border-color:var(--goal)}
+@media(min-width:700px){main{max-width:1100px}#spiel button,#spiel select,#spiel input{min-height:60px;font-size:19px}#rink{height:min(74vh,900px)}}
+@media(min-width:700px) and (orientation:landscape){
+#spiel{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:repeat(5,auto) 1fr;column-gap:20px}
+#spiel>*{grid-column:1;align-self:start}
+#spiel>#rink{grid-column:2;grid-row:1/span 6;height:calc(100vh - 24px);width:calc((100vh - 24px)*31/65);min-height:520px;margin:0}
+}
+</style>
+<main>
+<section id="spiel">
+  <div class="bar"><select id="spiele" aria-label="Spiel wählen"></select><button id="neu">Neues Spiel</button></div>
+  <p style="margin:8px 0 0"><input id="gegner" placeholder="Name des Gegners" aria-label="Name des Gegners"></p>
+  <div class="score">
+    <div class="us">VS Canucks<small id="sWir"></small></div><b><span class="us" id="gWir">0</span> : <span class="them" id="gGeg">0</span></b><div class="them"><span id="nGeg">Gegner</span><small id="sGeg"></small></div>
+  </div>
+  <div class="bar seg" id="drittel" aria-label="Spielabschnitt"></div>
+  <div class="bar seg" style="margin-top:8px"><button id="tWir">◯ Canucks-Schuss</button><button id="tGeg">✕ Gegner-Schuss</button></div>
+  <svg id="rink" viewBox="-0.5 -2.5 31 65" role="img" aria-label="Spielfeld, antippen um einen Schuss einzutragen"></svg>
+  <div class="bar"><button id="torBtn">Letzter Schuss war ein Tor</button><button id="undo">Letzten löschen</button></div>
+</section>
+<section>
+  <h2>Schüsse pro Drittel</h2><div id="tabelle"></div>
+  <h2>Tore VS Canucks</h2><div id="tore"></div>
+  <h2>Export</h2>
+  <div class="bar"><button id="kopie">Spielbericht kopieren</button><button id="weg">Spiel löschen</button></div>
+  <textarea id="text" hidden rows="8" style="width:100%" aria-label="Spielbericht"></textarea>
+  <div class="bar" style="margin-top:8px"><button id="sichern">Spiel als Datei sichern</button><button id="laden">Spiel aus Datei laden</button></div>
+  <input type="file" id="datei" accept=".json,application/json" hidden>
+  <small id="status" role="status">Gespeichert auf diesem Gerät.</small>
+</section>
+</main>
+<style>
+#dlg{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;padding:12px;z-index:2}#dlg[hidden]{display:none}
+#dlg>div{background:var(--card);border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:100%;overflow:auto}
+#nr{width:100%;font-size:24px}#chips,#reihen{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+#reihen button[aria-pressed="true"]{background:var(--us);color:var(--bg)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid var(--line);text-align:center}
+</style>
+<div id="dlg" hidden><div role="dialog" aria-modal="true" aria-label="Unser Tor">
+  <h2 style="margin-top:0">Tor! Wer war's?</h2>
+  <input id="nr" inputmode="numeric" placeholder="Rückennummer" aria-label="Rückennummer oder Name">
+  <div id="chips"></div><div>Reihe</div><div id="reihen"></div>
+  <div class="bar"><button id="abbr">Abbrechen</button><button id="ok">Tor speichern</button></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id), P=['1','2','3','V'], R=['1','2','3','4'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='schuss-v1';
+let store={games:{},cur:null}, team='w', per='1', reihe='1';
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.games)store=s}catch(e){}
+const fresh=()=>({id:'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),datum:new Date().toLocaleDateString('de-DE'),gegner:'',shots:[],updated:Date.now()});
+const live=()=>Object.values(store.games).filter(g=>!g.deleted).sort((a,b)=>b.id.localeCompare(a.id));
+function pick(){if(!store.games[store.cur]||store.games[store.cur].deleted){let g=live()[0];if(!g){g=fresh();store.games[g.id]=g}store.cur=g.id}}
+const G=()=>store.games[store.cur];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){$('status').textContent='Speichern auf dem Gerät nicht möglich.'}}
+function change(g=G()){g.updated=Date.now();save();render()}
+/* Spielfeld 30 x 60 m, unser Tor unten */
+function field(){
+  const l=(y,c,w)=>`<line x1="0" x2="30" y1="${y}" y2="${y}" stroke="var(${c})" stroke-width="${w}"/>`;
+  const ci=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--them)" stroke-width=".12" opacity=".6"/>`;
+  let s=`<rect width="30" height="60" rx="8.5" fill="var(--ice)" stroke="var(--mute)" stroke-width=".35"/>`+l(4,'--them',.18)+l(56,'--them',.18)+l(22.86,'--us',.45)+l(37.14,'--us',.45)+l(30,'--them',.3)+ci(15,30,4.5);
+  for(const y of[10,50])for(const x of[8,22])s+=ci(x,y,4.5)+`<circle cx="${x}" cy="${y}" r=".3" fill="var(--them)"/>`;
+  s+=`<path d="M13.17 4a1.83 1.83 0 0 0 3.66 0zM13.17 56a1.83 1.83 0 0 1 3.66 0z" fill="var(--us)" opacity=".25"/><path d="M14.08 4v-1.1h1.84V4M14.08 56v1.1h1.84V56" fill="none" stroke="var(--them)" stroke-width=".25"/>`;
+  const t='text-anchor="middle" font-size="1.7" font-weight="600" fill="var(--mute)"';
+  return s+`<text x="15" y="-.7" ${t}>Tor Gegner</text><text x="15" y="62" ${t}>Tor VS Canucks</text>`;
+}
+function mark(s,last){
+  const c=s.t==='w'?'var(--us)':'var(--them)';let m=s.tor?`<circle cx="${s.x}" cy="${s.y}" r="1.4" fill="var(--goal)"/>`:'';
+  m+=s.t==='w'?`<circle cx="${s.x}" cy="${s.y}" r=".8" fill="none" stroke="${c}" stroke-width=".35"/>`:`<path d="M${s.x-.7} ${s.y-.7}l1.4 1.4m0-1.4l-1.4 1.4" stroke="${c}" stroke-width=".35"/>`;
+  if(last)m+=`<circle cx="${s.x}" cy="${s.y}" r="1.8" fill="none" stroke="var(--ink)" stroke-width=".15" stroke-dasharray=".5 .4"/>`;
+  return `<g opacity="${s.p===per?1:.3}">${m}</g>`;
+}
+const count=(g,t,p)=>g.shots.filter(s=>s.t===t&&(!p||s.p===p));
+const goals=a=>a.filter(s=>s.tor).length;
+function render(){
+  const g=G(),w=count(g,'w'),o=count(g,'g'),last=g.shots[g.shots.length-1];
+  $('spiele').innerHTML=live().map(x=>`<option value="${esc(x.id)}"${x.id===g.id?' selected':''}>${esc(x.datum)} – ${esc(x.gegner||'Gegner')}</option>`).join('');
+  if(document.activeElement!==$('gegner'))$('gegner').value=g.gegner;
+  $('nGeg').textContent=g.gegner||'Gegner';
+  $('gWir').textContent=goals(w);$('gGeg').textContent=goals(o);
+  $('sWir').textContent=w.length+' Schüsse';$('sGeg').textContent=o.length+' Schüsse';
+  $('drittel').innerHTML=P.map(p=>`<button data-p="${p}" aria-pressed="${p===per}">${p==='V'?'Verl.':p+'. Drittel'}</button>`).join('');
+  $('tWir').setAttribute('aria-pressed',team==='w');$('tGeg').setAttribute('aria-pressed',team==='g');
+  $('rink').innerHTML=field()+g.shots.map(s=>mark(s,s===last)).join('');
+  $('torBtn').disabled=!last||!!last.tor;$('undo').disabled=!last;
+  const row=(n,f)=>`<tr><th>${n}</th>${P.map(p=>`<td>${f(p)}</td>`).join('')}<td><b>${f()}</b></td></tr>`;
+  const q=o.length?Math.round((1-goals(o)/o.length)*100)+' %':'–';
+  $('tabelle').innerHTML=`<table><tr><th></th><th>1.</th><th>2.</th><th>3.</th><th>V</th><th>Ges.</th></tr>${row('Canucks',p=>count(g,'w',p).length)}${row('Gegner',p=>count(g,'g',p).length)}</table><p>Fangquote Torhüter VS Canucks: <b>${q}</b></p>`;
+  const t=w.filter(s=>s.tor);
+  const sum=(k)=>Object.entries(t.reduce((a,s)=>(s[k]&&(a[s[k]]=(a[s[k]]||0)+1),a),{}));
+  $('tore').innerHTML=t.length?`<table><tr><th>Abschnitt</th><th>Spieler</th><th>Reihe</th></tr>${t.map(s=>`<tr><td>${esc(s.p)}</td><td>${esc(s.nr||'?')}</td><td>${esc(s.reihe||'?')}</td></tr>`).join('')}</table><p>Spieler: ${sum('nr').map(([n,c])=>esc(n)+' ('+c+')').join(', ')||'–'}<br>Reihen: ${sum('reihe').map(([n,c])=>esc(n)+'. Reihe ('+c+')').join(', ')||'–'}</p>`:'<small>Noch kein Tor.</small>';
+}
+function openGoal(){
+  $('nr').value='';
+  const nums=[...new Set(live().flatMap(g=>g.shots.map(s=>s.nr)).filter(Boolean))].slice(0,12);
+  $('chips').innerHTML=nums.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  drawR();$('dlg').hidden=false;$('nr').focus();
+}
+function drawR(){$('reihen').innerHTML=R.map(r=>`<button data-r="${r}" aria-pressed="${r===reihe}">${r}. Reihe</button>`).join('')}
+let target=null;
+$('rink').onclick=e=>{
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('rink').getScreenCTM().inverse());
+  if(p.x<0||p.x>30||p.y<0||p.y>60)return;
+  G().shots.push({t:team,p:per,x:+p.x.toFixed(1),y:+p.y.toFixed(1)});change();
+};
+$('torBtn').onclick=()=>{const s=G().shots.at(-1);if(!s)return;if(s.t==='g'){s.tor=true;change()}else{target={g:store.cur,i:G().shots.length-1};openGoal()}};
+$('ok').onclick=()=>{const g=store.games[target.g],s=g.shots[target.i];$('dlg').hidden=true;if(!s)return;Object.assign(s,{tor:true,nr:$('nr').value.trim(),reihe});change(g)};
+$('abbr').onclick=()=>$('dlg').hidden=true;
+$('chips').onclick=e=>{const n=e.target.dataset.n;if(n)$('nr').value=n};
+$('reihen').onclick=e=>{const r=e.target.dataset.r;if(r){reihe=r;drawR()}};
+$('undo').onclick=()=>{G().shots.pop();change()};
+$('drittel').onclick=e=>{const p=e.target.dataset.p;if(p){per=p;render()}};
+$('tWir').onclick=()=>{team='w';render()};$('tGeg').onclick=()=>{team='g';render()};
+$('gegner').oninput=()=>{G().gegner=$('gegner').value;change()};
+$('spiele').onchange=()=>{store.cur=$('spiele').value;per='1';save();render()};
+$('neu').onclick=()=>{const g=fresh();store.games[g.id]=g;store.cur=g.id;per='1';change(g)};
+let armed;
+$('weg').onclick=()=>{
+  if(!armed){$('weg').textContent='Wirklich löschen?';armed=setTimeout(()=>{armed=0;$('weg').textContent='Spiel löschen'},4000);return}
+  clearTimeout(armed);armed=0;$('weg').textContent='Spiel löschen';const g=G();g.deleted=true;g.shots=[];change(g);pick();save();render();
+};
+$('kopie').onclick=async()=>{
+  const g=G(),w=count(g,'w'),o=count(g,'g');
+  const txt=`${g.datum} VS Canucks gegen ${g.gegner||'Gegner'}\nStand ${goals(w)}:${goals(o)}, Schüsse ${w.length}:${o.length}\n`+P.map(p=>`${p==='V'?'Verlängerung':p+'. Drittel'}: ${count(g,'w',p).length}:${count(g,'g',p).length}`).join('\n')+w.filter(s=>s.tor).map(s=>`\nTor: Spieler ${s.nr||'?'}, ${s.reihe}. Reihe (${s.p})`).join('');
+  try{await navigator.clipboard.writeText(txt);$('status').textContent='Spielbericht kopiert.'}catch(e){$('text').hidden=false;$('text').value=txt;$('text').select()}
+};
+pick();render();
+$('sichern').onclick=()=>{
+  const g=G(),a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(g)],{type:'application/json'}));
+  a.download='Canucks '+g.datum+' '+(g.gegner||'Gegner').replace(/[^\p{L}\p{N} ]/gu,'')+'.json';a.click();
+};
+$('laden').onclick=()=>$('datei').click();
+$('datei').onchange=async()=>{
+  const f=$('datei').files[0];$('datei').value='';if(!f)return;
+  try{
+    const r=JSON.parse(await f.text());
+    if(!/^g[a-z0-9]+$/.test(r.id)||!Array.isArray(r.shots))throw 0;
+    const shots=r.shots.map(s=>({t:s.t==='g'?'g':'w',p:P.includes(s.p)?s.p:'1',x:Number(s.x)||0,y:Number(s.y)||0,tor:!!s.tor,nr:String(s.nr||''),reihe:R.includes(s.reihe)?s.reihe:''}));
+    if(store.games[r.id]&&!store.games[r.id].deleted&&!confirm('Dieses Spiel ist schon vorhanden. Überschreiben?'))return;
+    store.games[r.id]={id:r.id,datum:String(r.datum||''),gegner:String(r.gegner||''),shots,updated:Date.now()};
+    store.cur=r.id;save();render();$('status').textContent='Spiel geladen.';
+  }catch(e){$('status').textContent='Diese Datei ist kein gespeichertes Spiel.'}
+};
+pick();render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('status').textContent='Bereit für offline. Gespeichert auf diesem Gerät.');
+</script>
+</body>
+</html>
